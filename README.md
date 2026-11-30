@@ -100,11 +100,12 @@ git submodule update --init --remote --checkout -- api
 git -C api log -1 --format='Shizuku-API commit: %H'
 ```
 
-Each successful push to `feature/v13.5.4` or manual workflow run publishes a separate
-GitHub prerelease containing the APK, manager ProGuard mappings, SHA-256
-checksums, and both source commit IDs. The APK and mappings are also available
-as workflow artifacts. Enable Actions to write repository contents in the
-repository settings if publishing is blocked.
+Each successful push to `feature/v13.5.4` or manual run on a branch publishes a separate
+GitHub release, titled with the branch and build number, containing the APK,
+manager ProGuard mappings, SHA-256 checksums, and both source commit IDs. Tags
+include a run ID and attempt number to keep reruns distinct. The APK and mappings
+are also available as workflow artifacts. Enable Actions to write repository
+contents in the repository settings if publishing is blocked.
 
 Builds require `signing.properties` with `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`,
 `KEYSTORE_ALIAS`, and `KEYSTORE_ALIAS_PASSWORD`; there is no Android debug-key fallback.

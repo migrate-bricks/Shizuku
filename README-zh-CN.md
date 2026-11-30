@@ -65,7 +65,7 @@ git submodule update --init --remote --checkout -- api
 git -C api log -1 --format='Shizuku-API commit: %H'
 ```
 
-每次成功推送到 `v13.5.4` 或手动运行工作流后，CI 会创建独立的 GitHub 预发布版本，包含 APK、manager ProGuard 映射、SHA-256 校验和与两个项目的提交 ID。APK 和映射也会保存为工作流构建产物。如果发布被阻止，请在仓库设置中允许 Actions 写入仓库内容。
+每次成功推送到 `v13.5.4` 或手动在分支上运行工作流后，CI 会创建独立的 GitHub 正式 Release，标题包含分支和构建号；其中包含 APK、manager ProGuard 映射、SHA-256 校验和与两个项目的提交 ID。标签包含运行 ID 和重试次数，以区分重新运行的构建。APK 和映射也会保存为工作流构建产物。如果发布被阻止，请在仓库设置中允许 Actions 写入仓库内容。
 
 本地构建需要在仓库根目录提供包含 `KEYSTORE_FILE`、`KEYSTORE_PASSWORD`、`KEYSTORE_ALIAS` 和 `KEYSTORE_ALIAS_PASSWORD` 的 `signing.properties`；不会自动使用 Android 调试密钥。CI 推荐配置下文的四个 Secrets。如果四项都未设置，CI 会为每次运行生成临时密钥；只配置部分 Secrets 会导致构建失败。Release 的构建信息会标注签名方式。
 

@@ -112,6 +112,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish build release
+        if: github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING_TYPE: ${{ steps.signing.outputs.type }}
@@ -133,9 +134,10 @@ jobs:
             sha256sum "$(basename "${apks[0]}")" shizuku-mapping.zip > SHA256SUMS.txt
           )
           api_commit="$(git -C api rev-parse HEAD)"
-          tag="build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          printf 'Shizuku commit: %s\nShizuku-API commit: %s\nSigning: %s\nWorkflow run: %s/%s/actions/runs/%s\n' \
-            "$GITHUB_SHA" "$api_commit" "$SIGNING_TYPE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
+          branch_slug="$(printf '%s' "$GITHUB_REF_NAME" | LC_ALL=C tr -cs 'A-Za-z0-9_-' '-')"
+          tag="build-${branch_slug:0:60}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          printf 'Branch: %s\nShizuku commit: %s\nShizuku-API commit: %s\nSigning: %s\nWorkflow run: %s/%s/actions/runs/%s\n' \
+            "$GITHUB_REF_NAME" "$GITHUB_SHA" "$api_commit" "$SIGNING_TYPE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
             > release-files/build-info.txt
           gh release create "$tag" \
             "release-files/$(basename "${apks[0]}")" \
@@ -143,6 +145,5 @@ jobs:
             release-files/SHA256SUMS.txt \
             release-files/build-info.txt \
             --target "$GITHUB_SHA" \
-            --title "Build ${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
-            --notes-file release-files/build-info.txt \
-            --prerelease
+            --title "${GITHUB_REF_NAME} - Build ${GITHUB_RUN_NUMBER}" \
+            --notes-file release-files/build-info.txt
