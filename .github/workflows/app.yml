@@ -4,7 +4,7 @@ on:
   push:
     branches: [feature/v13.5.4]
     paths-ignore:
-      - ".github/ISSUE_TEMPLATE/**"
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
 
 permissions:
@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,28 +25,44 @@ jobs:
       - name: Update Shizuku-API to latest branch commit
         shell: bash
         run: |
-          git submodule sync -- api
-          git submodule update --init --remote --checkout -- api
+          if git ls-files --stage -- api | grep -q '^160000 '; then
+            git submodule sync -- api
+            git submodule update --init --remote --checkout -- api
+          else
+            api_url="$(git config -f .gitmodules --get submodule.api.url)"
+            api_branch="$(git config -f .gitmodules --get submodule.api.branch)"
+            git clone --single-branch --branch "$api_branch" "$api_url" api
+          fi
           git -C api log -1 --format='Shizuku-API commit: %H'
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
           cache: gradle
 
       - name: Write key
+        id: signing
         env:
           KEYSTORE: ${{ secrets.KEYSTORE }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
           KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_ALIAS_PASSWORD }}
         run: |
-          if [[ -z "$KEYSTORE" ]]; then
+          if [[ -z "$KEYSTORE" && -z "$KEYSTORE_PASSWORD" && -z "$KEYSTORE_ALIAS" && -z "$KEYSTORE_ALIAS_PASSWORD" ]]; then
+            umask 077
+            keytool -genkeypair -alias a -dname CN=_ -storepass passwd -keypass passwd \
+              -keystore key.jks -keyalg RSA -keysize 2048 -validity 10000 -noprompt
+            printf '%s\n' \
+              'KEYSTORE_PASSWORD=passwd' \
+              'KEYSTORE_ALIAS=a' \
+              'KEYSTORE_ALIAS_PASSWORD=passwd' \
+              'KEYSTORE_FILE=../key.jks' > signing.properties
+            echo 'type=temporary (a new key is generated for each run; APKs cannot update builds signed with another key)' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          for name in KEYSTORE_PASSWORD KEYSTORE_ALIAS KEYSTORE_ALIAS_PASSWORD; do
+          for name in KEYSTORE KEYSTORE_PASSWORD KEYSTORE_ALIAS KEYSTORE_ALIAS_PASSWORD; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Missing signing secret: $name"
               exit 1
@@ -57,18 +75,7 @@ jobs:
             "KEYSTORE_ALIAS=$KEYSTORE_ALIAS" \
             "KEYSTORE_ALIAS_PASSWORD=$KEYSTORE_ALIAS_PASSWORD" \
             'KEYSTORE_FILE=../key.jks' > signing.properties
-
-      - name: Write temporary key
-        if: hashFiles('key.jks') == ''
-        run: |
-          umask 077
-          keytool -genkeypair -alias a -dname CN=_ -storepass passwd -keypass passwd \
-            -keystore key.jks -keyalg RSA -keysize 2048 -validity 10000 -noprompt
-          printf '%s\n' \
-            'KEYSTORE_PASSWORD=passwd' \
-            'KEYSTORE_ALIAS=a' \
-            'KEYSTORE_ALIAS_PASSWORD=passwd' \
-            'KEYSTORE_FILE=../key.jks' > signing.properties
+          echo 'type=configured keystore' >> "$GITHUB_OUTPUT"
 
       - name: Build
         run: |
@@ -103,3 +110,39 @@ jobs:
           name: shizuku-mappings
           path: manager/build/outputs/mapping/release
           if-no-files-found: error
+
+      - name: Publish build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_TYPE: ${{ steps.signing.outputs.type }}
+        run: |
+          shopt -s nullglob
+          apks=(manager/build/outputs/apk/release/*.apk)
+          if (( ${#apks[@]} != 1 )); then
+            echo "::error::Expected exactly one release APK"
+            exit 1
+          fi
+          mkdir -p release-files
+          cp "${apks[0]}" release-files/
+          (
+            cd manager/build/outputs/mapping/release
+            zip -q -r "$GITHUB_WORKSPACE/release-files/shizuku-mapping.zip" .
+          )
+          (
+            cd release-files
+            sha256sum "$(basename "${apks[0]}")" shizuku-mapping.zip > SHA256SUMS.txt
+          )
+          api_commit="$(git -C api rev-parse HEAD)"
+          tag="build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          printf 'Shizuku commit: %s\nShizuku-API commit: %s\nSigning: %s\nWorkflow run: %s/%s/actions/runs/%s\n' \
+            "$GITHUB_SHA" "$api_commit" "$SIGNING_TYPE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
+            > release-files/build-info.txt
+          gh release create "$tag" \
+            "release-files/$(basename "${apks[0]}")" \
+            release-files/shizuku-mapping.zip \
+            release-files/SHA256SUMS.txt \
+            release-files/build-info.txt \
+            --target "$GITHUB_SHA" \
+            --title "Build ${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT})" \
+            --notes-file release-files/build-info.txt \
+            --prerelease

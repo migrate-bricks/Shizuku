@@ -11,3 +11,7 @@
 /manager/signing.properties
 /out
 /signing.properties
+*.jks
+*.keystore
+*.p12
+*.pfx

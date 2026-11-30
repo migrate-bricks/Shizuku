@@ -1,5 +1,7 @@
 # Shizuku
 
+[简体中文](README-zh-CN.md)
+
 ## Background
 
 When developing apps that requires root, the most common method is to run some commands in the su shell. For example, there is an app that uses the `pm enable/disable` command to enable/disable components.
@@ -73,15 +75,14 @@ https://github.com/RikkaApps/Shizuku-API#migration-guide-for-existing-applicatio
 - Run gradle task `:manager:assembleDebug` or `:manager:assembleRelease`
 
 GitHub Actions updates the `api` submodule to the latest commit on the configured
-`feature/v13.5.4` branch before building and logs the selected commit. API fixes must be
-committed and pushed to that branch to be included; local uncommitted changes
-are not available to CI.
+`feature/v13.5.4` branch before building. API fixes must be committed and pushed to that
+branch to be included; local uncommitted changes are not available to CI. If the
+repository has no tracked `api` submodule reference, the workflow clones the
+URL and branch configured in `.gitmodules` instead.
 
-The current workflow also registers `api` when its Git submodule reference is
-missing. To switch to the standard long-term submodule setup, register it once
-in an environment that permits access to GitHub:
+For the standard submodule setup locally, register the reference once:
 
-```powershell
+```bash
 git submodule add -b feature/v13.5.4 https://github.com/migrate-bricks/Shizuku-API.git api
 git add .gitmodules api
 ```
@@ -91,8 +92,7 @@ Commit and push both `.gitmodules` and the `api` submodule reference. An entry i
 `git ls-files --stage -- api`; the output must contain an entry starting with
 `160000`.
 
-After that reference is registered and committed, remove the workflow's
-automatic-registration block and keep only these commands before building:
+To update the registered submodule to the latest configured branch commit:
 
 ```bash
 git submodule sync -- api
@@ -100,12 +100,75 @@ git submodule update --init --remote --checkout -- api
 git -C api log -1 --format='Shizuku-API commit: %H'
 ```
 
+Each successful push to `feature/v13.5.4` or manual workflow run publishes a separate
+GitHub prerelease containing the APK, manager ProGuard mappings, SHA-256
+checksums, and both source commit IDs. The APK and mappings are also available
+as workflow artifacts. Enable Actions to write repository contents in the
+repository settings if publishing is blocked.
+
 Builds require `signing.properties` with `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`,
 `KEYSTORE_ALIAS`, and `KEYSTORE_ALIAS_PASSWORD`; there is no Android debug-key fallback.
-GitHub Actions uses the corresponding signing secrets (`KEYSTORE` contains the
-base64-encoded keystore), or generates a temporary keystore when `KEYSTORE` is absent.
-Temporary keys change between builds and cannot replace the official signing key
-or update an APK signed with a different key.
+For a stable signing key, configure all four corresponding GitHub Actions
+secrets (`KEYSTORE` contains the base64-encoded keystore). If none are set, CI
+generates a temporary key for that run; a partial configuration fails. Each
+release identifies the signing method in its build information. Keep the same
+keystore for future builds: an APK cannot update an installation signed with
+another key, including a previous temporary key or the official signing key.
+
+### Generate a signing key
+
+Use the JDK's `keytool` on a trusted computer. If you already have the key used
+to sign your installed APK, use that key instead of generating a new one.
+For example, in Windows Git Bash:
+
+```bash
+keytool -genkeypair -v -keystore "$HOME/android-release.p12" -storetype PKCS12 -alias android-release -storepass 'password' -keypass 'password' -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Follow the prompts for certificate details. This example uses the weak password
+`password`; replace both occurrences with the same strong password for a real
+signing key. **Passwords passed on the command
+line may be visible in shell history and process listings**; avoid this method
+on shared computers. Save the keystore, alias and password in a secure backup outside
+the repository. Losing the key prevents updates to APKs signed with it. Never
+commit the keystore, passwords, Base64 value, or `signing.properties`.
+The same key can sign multiple apps, but updates to an installed app must use
+the same signing key as the installed version.
+
+To configure GitHub Actions:
+
+1. In the repository, open **Settings → Secrets and variables → Actions** and
+   create these four repository secrets:
+   - `KEYSTORE`: the Base64-encoded keystore file.
+   - `KEYSTORE_PASSWORD`: the keystore password (`password` in the example).
+   - `KEYSTORE_ALIAS`: `android-release`, or your existing key's alias.
+   - `KEYSTORE_ALIAS_PASSWORD`: the key password (the same as the keystore
+     password for the PKCS12 example: `password`).
+2. In Git Bash, copy the Base64 value directly to the Windows clipboard:
+
+   ```bash
+   set -o pipefail
+   base64 -w 0 "$HOME/android-release.p12" | clip.exe
+   ```
+
+   Paste it into the `KEYSTORE` secret, then clear the clipboard and any
+   clipboard history. The Base64 value contains the keystore and must be
+   protected like the original file.
+3. Configure all four secrets together. Without any of them, CI uses a new
+   temporary key on every run; a partial configuration fails.
+
+For local builds, create `signing.properties` at the repository root with the
+same four values. `KEYSTORE_FILE` is an absolute keystore path, or a path
+relative to the `manager` module. This is a Java properties file, so special
+characters must be escaped as needed. For example, on Windows use a native
+absolute path with forward slashes:
+
+```properties
+KEYSTORE_FILE=C:/Users/your-name/android-release.p12
+KEYSTORE_PASSWORD=<keystore password>
+KEYSTORE_ALIAS=android-release
+KEYSTORE_ALIAS_PASSWORD=<key password>
+```
 
 The `:manager:assembleDebug` task generates a debuggable server. You can attach a debugger to `shizuku_server` to debug the server. Be aware that, in Android Studio, "Run/Debug configurations" - "Always install with package manager" should be checked, so that the server will use the latest code.
 
