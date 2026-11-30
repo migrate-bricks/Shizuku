@@ -1,7 +1,7 @@
 def ksFile = rootProject.file('signing.properties')
 def props = new Properties()
 if (ksFile.canRead()) {
-    props.load(new FileInputStream(ksFile))
+    ksFile.withInputStream { props.load(it) }
 
     if (props != null) {
         android.signingConfigs.sign.storeFile file(props['KEYSTORE_FILE'])
@@ -9,9 +9,12 @@ if (ksFile.canRead()) {
         android.signingConfigs.sign.keyAlias props['KEYSTORE_ALIAS']
         android.signingConfigs.sign.keyPassword props['KEYSTORE_ALIAS_PASSWORD']
     }
-} else {
-    android.signingConfigs.sign.storeFile = android.signingConfigs.debug.storeFile
-    android.signingConfigs.sign.storePassword = android.signingConfigs.debug.storePassword
-    android.signingConfigs.sign.keyAlias = android.signingConfigs.debug.keyAlias
-    android.signingConfigs.sign.keyPassword = android.signingConfigs.debug.keyPassword
+}
+
+tasks.matching { it.name == 'preReleaseBuild' || it.name == 'preDebugBuild' }.configureEach {
+    doFirst {
+        if (!ksFile.canRead()) {
+            throw new GradleException("Missing signing.properties. Configure an existing or temporary keystore before building.")
+        }
+    }
 }

@@ -72,6 +72,41 @@ https://github.com/RikkaApps/Shizuku-API#migration-guide-for-existing-applicatio
 - Clone with `git clone --recurse-submodules`
 - Run gradle task `:manager:assembleDebug` or `:manager:assembleRelease`
 
+GitHub Actions updates the `api` submodule to the latest commit on the configured
+`v13.5.4` branch before building and logs the selected commit. API fixes must be
+committed and pushed to that branch to be included; local uncommitted changes
+are not available to CI.
+
+The current workflow also registers `api` when its Git submodule reference is
+missing. To switch to the standard long-term submodule setup, register it once
+in an environment that permits access to GitHub:
+
+```powershell
+git submodule add -b v13.5.4 https://github.com/migrate-bricks/Shizuku-API.git api
+git add .gitmodules api
+```
+
+Commit and push both `.gitmodules` and the `api` submodule reference. An entry in
+`.gitmodules` alone does not register a submodule. Verify registration with
+`git ls-files --stage -- api`; the output must contain an entry starting with
+`160000`.
+
+After that reference is registered and committed, remove the workflow's
+automatic-registration block and keep only these commands before building:
+
+```bash
+git submodule sync -- api
+git submodule update --init --remote --checkout -- api
+git -C api log -1 --format='Shizuku-API commit: %H'
+```
+
+Builds require `signing.properties` with `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`,
+`KEYSTORE_ALIAS`, and `KEYSTORE_ALIAS_PASSWORD`; there is no Android debug-key fallback.
+GitHub Actions uses the corresponding signing secrets (`KEYSTORE` contains the
+base64-encoded keystore), or generates a temporary keystore when `KEYSTORE` is absent.
+Temporary keys change between builds and cannot replace the official signing key
+or update an APK signed with a different key.
+
 The `:manager:assembleDebug` task generates a debuggable server. You can attach a debugger to `shizuku_server` to debug the server. Be aware that, in Android Studio, "Run/Debug configurations" - "Always install with package manager" should be checked, so that the server will use the latest code.
 
 ## License
