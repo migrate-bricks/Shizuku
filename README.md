@@ -73,7 +73,7 @@ https://github.com/RikkaApps/Shizuku-API#migration-guide-for-existing-applicatio
 - Run gradle task `:manager:assembleDebug` or `:manager:assembleRelease`
 
 GitHub Actions updates the `api` submodule to the latest commit on the configured
-`v13.5.4` branch before building and logs the selected commit. API fixes must be
+`feature/v13.5.4` branch before building and logs the selected commit. API fixes must be
 committed and pushed to that branch to be included; local uncommitted changes
 are not available to CI.
 
@@ -82,7 +82,7 @@ missing. To switch to the standard long-term submodule setup, register it once
 in an environment that permits access to GitHub:
 
 ```powershell
-git submodule add -b v13.5.4 https://github.com/migrate-bricks/Shizuku-API.git api
+git submodule add -b feature/v13.5.4 https://github.com/migrate-bricks/Shizuku-API.git api
 git add .gitmodules api
 ```
 

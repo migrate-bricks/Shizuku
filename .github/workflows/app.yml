@@ -2,9 +2,9 @@ name: App
 
 on:
   push:
-    branches: [v13.5.4]
+    branches: [feature/v13.5.4]
     paths-ignore:
-      - '.github/ISSUE_TEMPLATE/**'
+      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
           cache: gradle
 
       - name: Write key
